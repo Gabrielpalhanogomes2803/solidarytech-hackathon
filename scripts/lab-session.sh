@@ -6,7 +6,18 @@ grep -q '^Plan: 26 to add, 0 to change, 0 to destroy.' plan.log
 cleanup() {
   echo "CLEANING $(date -u)"
   if test -s ../academy-delivery/terraform.tfstate; then
-    terraform -chdir=../academy-delivery destroy -lock-timeout=5m -parallelism=3 -auto-approve -no-color > delivery-destroy.log 2>&1 || echo "delivery cleanup error"
+    export TF_VAR_revision="$(git rev-parse HEAD)"
+    for attempt in 1 2 3; do
+      if terraform -chdir=../academy-delivery destroy -input=false -lock-timeout=5m -parallelism=3 -auto-approve -no-color > "delivery-destroy-$attempt.log" 2>&1; then
+        break
+      fi
+      sleep 15
+    done
+    terraform -chdir=../academy-delivery state list > delivery-remaining.log || return 1
+    if test -s delivery-remaining.log; then
+      echo "CHECK_DELIVERY_DESTROY"
+      return 1
+    fi
   fi
   for i in 1 2 3; do
     if terraform destroy -lock-timeout=5m -auto-approve -parallelism=5 -no-color > "destroy-$i.log" 2>&1; then

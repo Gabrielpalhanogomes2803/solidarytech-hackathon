@@ -36,3 +36,5 @@ Consulte o [fluxo de PRs e os testes na VPS](docs/fundacao.md), o [planejamento 
 ## Plataforma
 
 Veja o [guia da Frente 01](docs/operacao.md) para contratos, revisão de custos, operação GitOps e encerramento do ambiente. Os diretórios terraform e gitops contêm código para revisão. Nenhum ambiente AWS está ativo nesta entrega.
+
+[Resultados do ensaio da Academy e passagem para o grupo](docs/ensaio-academy.md)

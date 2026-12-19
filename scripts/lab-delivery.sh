@@ -20,6 +20,7 @@ PY
 cd ../academy-delivery
 export TF_VAR_revision="$(git rev-parse HEAD)"
 export TF_VAR_enable=true
+printf 'revision="%s"\n' "$TF_VAR_revision" > revision.auto.tfvars
 terraform plan -no-color -input=false -out=delivery.tfplan > plan.log 2>&1
 grep '^Plan:' plan.log
 terraform show -json delivery.tfplan | python3 -c 'import sys,json

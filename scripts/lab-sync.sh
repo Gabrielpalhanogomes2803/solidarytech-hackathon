@@ -4,6 +4,7 @@ cd ../academy-delivery
 export TF_VAR_revision="$1"
 export TF_VAR_enable="${2:-true}"
 test "$(git rev-parse "$1^{commit}")" = "$1"
+printf 'revision="%s"\n' "$TF_VAR_revision" > revision.auto.tfvars
 terraform plan -lock-timeout=4m -input=false -no-color -out=revision.tfplan > revision.log 2>&1
 grep '^Plan:' revision.log
 terraform show -json revision.tfplan | python3 -c 'import sys,json
