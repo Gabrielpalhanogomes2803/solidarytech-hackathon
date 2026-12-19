@@ -2,4 +2,4 @@ registry: registry.invalid/lab
 tag: "55d70e0"
 region: us-east-1
 queue: http://moto:5000/123456789012/donations
-release: initial
+release: lab-v1

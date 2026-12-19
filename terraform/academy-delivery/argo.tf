@@ -4,7 +4,10 @@ variable "db_password" {
 }
 variable "host" { type = string }
 variable "revision" { type = string }
-variable "enable" { default = false }
+variable "enable" {
+  type    = bool
+  default = false
+}
 provider "helm" {
   kubernetes { config_path = abspath("${path.module}/lab.kubeconfig") }
 }

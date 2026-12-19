@@ -15,7 +15,7 @@ kind: Secret
 metadata:
   name: {{ $name }}-db
 stringData:
-  DATABASE_URL: {{ printf "postgresql://%s:%s@%s:5432/%s_db?sslmode=require" $name (printf "%s:%s" $name $.Values.password | sha256sum) $.Values.host | quote }}
+  DATABASE_URL: {{ printf "postgresql://%s:%s@%s:5432/%s_db?sslmode=require" $name (printf "%s:%s" $name $.Values.password | sha256sum) $.Values.host $name | quote }}
 {{ end }}
 {{ if .Values.enabled }}
 ---
