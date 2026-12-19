@@ -29,6 +29,14 @@ resource "aws_eks_cluster" "lab" {
   name     = local.prefix
   version  = "1.35"
   role_arn = var.cluster_role
+  # O EKS >=1.28 protege os dados de API com chave AWS por padrão.
+  dynamic "encryption_config" {
+    for_each = var.kms_arn == null ? [] : [var.kms_arn]
+    content {
+      resources = ["secrets"]
+      provider { key_arn = encryption_config.value }
+    }
+  }
   access_config {
     authentication_mode                         = "API_AND_CONFIG_MAP"
     bootstrap_cluster_creator_admin_permissions = true
@@ -36,8 +44,8 @@ resource "aws_eks_cluster" "lab" {
   vpc_config {
     subnet_ids              = slice(aws_subnet.lab[*].id, 2, 4)
     endpoint_private_access = true
-    endpoint_public_access  = true
-    public_access_cidrs     = ["${var.admin_ip}/32"]
+    endpoint_public_access  = var.external_runner
+    public_access_cidrs     = var.external_runner ? ["${var.admin_ip}/32"] : null
   }
 }
 resource "aws_eks_node_group" "lab" {
@@ -89,3 +97,12 @@ resource "aws_db_instance" "lab" {
 output "host" { value = aws_db_instance.lab.address }
 output "cluster" { value = aws_eks_cluster.lab.name }
 output "images" { value = { for k, v in aws_ecr_repository.images : k => v.repository_url } }
+variable "external_runner" {
+  description = "Permitir a VPS do ensaio somente pelo endereço IPv4 /32"
+  type        = bool
+  default     = false
+}
+variable "kms_arn" {
+  type    = string
+  default = null
+}

@@ -11,7 +11,7 @@ state=json.loads(Path('terraform.tfstate').read_text())
 r={i["type"]: [x["attributes"] for x in i["instances"]] for i in state['resources']}
 base=dict(line.strip().split("=",1) for line in Path('run.auto.tfvars').read_text().splitlines())
 data={k:json.loads(base[k]) for k in ['db_password','account_id','admin_ip']}
-data.update(key_pem=Path("../../.tools/lab.key").read_text(),cert_pem=Path("../../.tools/lab.crt").read_text())
+data.update(external_runner=True,key_pem=Path("../../.tools/lab.key").read_text(),cert_pem=Path("../../.tools/lab.crt").read_text())
 data.update(cluster=r['aws_eks_cluster'][0]['name'],eks_sg=r['aws_eks_cluster'][0]['vpc_config'][0]['cluster_security_group_id'],
  asg=r['aws_eks_node_group'][0]['resources'][0]['autoscaling_groups'][0]['name'],
  host=r['aws_db_instance'][0]['address'],vpc=r['aws_vpc'][0]['id'],subnets=[v['id'] for v in r['aws_subnet'][:2]])

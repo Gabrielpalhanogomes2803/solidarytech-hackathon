@@ -34,6 +34,7 @@ resource "aws_vpc_security_group_ingress_rule" "nodes" {
 }
 resource "aws_lb" "lab" {
   name                       = var.cluster
+  internal                   = !var.external_runner
   load_balancer_type         = "application"
   security_groups            = [aws_security_group.alb.id]
   subnets                    = var.subnets
@@ -84,3 +85,8 @@ resource "aws_lb_listener_rule" "app" {
   }
 }
 output "address" { value = aws_lb.lab.dns_name }
+variable "external_runner" {
+  description = "Permitir a VPS do ensaio somente pelo endereço IPv4 /32"
+  type        = bool
+  default     = false
+}
