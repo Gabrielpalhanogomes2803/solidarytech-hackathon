@@ -1,0 +1,95 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: moto
+  annotations: {argocd.argoproj.io/sync-wave: "-4"}
+spec:
+  selector: {matchLabels: {app: moto}}
+  template:
+    metadata:
+      labels: {app: moto}
+    spec:
+      automountServiceAccountToken: false
+      securityContext:
+        runAsUser: 10001
+        runAsNonRoot: true
+        seccompProfile: {type: RuntimeDefault}
+      containers:
+        - name: moto
+          image: motoserver/moto:5.1.11
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities: {drop: [ALL]}
+          env:
+            - {name: HOME, value: /tmp}
+          volumeMounts:
+            - {name: tmp, mountPath: /tmp}
+          readinessProbe:
+            tcpSocket: {port: 5000}
+          resources:
+            requests: {cpu: 60m, memory: 128Mi}
+            limits: {cpu: 500m, memory: 384Mi}
+      volumes:
+        - name: tmp
+          emptyDir: {}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: moto
+  annotations: {argocd.argoproj.io/sync-wave: "-4"}
+spec:
+  selector: {app: moto}
+  ports: [{port: 5000}]
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: schema
+  annotations: {argocd.argoproj.io/sync-wave: "-3"}
+data:
+{{ (.Files.Glob "files/*").AsConfig | indent 2 }}
+---
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: schema
+  annotations:
+    argocd.argoproj.io/hook: Sync
+    argocd.argoproj.io/hook-delete-policy: BeforeHookCreation,HookSucceeded
+    argocd.argoproj.io/sync-wave: "-2"
+spec:
+  activeDeadlineSeconds: 240
+  backoffLimit: 3
+  template:
+    spec:
+      restartPolicy: Never
+      automountServiceAccountToken: false
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 10001
+        seccompProfile: {type: RuntimeDefault}
+      volumes:
+        - name: files
+          configMap: {name: schema}
+      containers:
+        - name: schema
+          image: "{{ .Values.registry }}/ngo:{{ .Values.tag }}"
+          command: ["python", "/schema/schema.py"]
+          envFrom:
+            - secretRef: {name: schema-login}
+          env:
+            - {name: AWS_ACCESS_KEY_ID, value: testing}
+            - {name: AWS_SECRET_ACCESS_KEY, value: testing}
+            - {name: AWS_DYNAMODB_TABLE, value: SolidaryTechVolunteers}
+            - {name: AWS_EC2_METADATA_DISABLED, value: "true"}
+          resources:
+            requests: {cpu: 50m, memory: 96Mi}
+            limits: {cpu: 300m, memory: 256Mi}
+          securityContext:
+            readOnlyRootFilesystem: true
+            allowPrivilegeEscalation: false
+            capabilities: {drop: [ALL]}
+          volumeMounts:
+            - {name: files, mountPath: /schema, readOnly: true}

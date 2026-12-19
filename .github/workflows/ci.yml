@@ -17,7 +17,7 @@ jobs:
           terraform_version: 1.12.2
       - run: |
           terraform fmt -check -recursive terraform
-          for d in bootstrap platform addons academy; do
+          for d in bootstrap platform addons academy academy-eks academy-delivery; do
             terraform -chdir=terraform/$d init -backend=false -lockfile=readonly
             terraform -chdir=terraform/$d validate
           done
