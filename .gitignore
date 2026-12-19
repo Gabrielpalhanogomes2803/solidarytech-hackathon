@@ -8,3 +8,21 @@ __pycache__/
 *.build.log
 
 ._*
+*.tfvars
+*.tfvars.json
+*.tfplan
+tfplan*
+*.plan
+crash*.log
+*.key
+*.p12
+*.pfx
+*.kubeconfig
+kubeconfig*
+.terraformrc
+terraform.rc
+secrets/
+secrets*.yaml
+secrets*.yml
+credentials
+*.log
