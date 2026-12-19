@@ -1,0 +1,10 @@
+.env*
+*.tfstate*
+.terraform/
+*.pem
+__pycache__/
+.DS_Store
+
+*.build.log
+
+._*

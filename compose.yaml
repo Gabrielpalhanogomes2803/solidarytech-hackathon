@@ -1,0 +1,71 @@
+name: solidarytech-fiap5
+networks:
+  default:
+    internal: true
+volumes:
+  postgres:
+x-limit: &limit
+  cpus: 0.20
+  mem_limit: 240m
+  pids_limit: 80
+x-env: &env
+  AWS_REGION: us-east-1
+  AWS_ACCESS_KEY_ID: testing
+  AWS_SECRET_ACCESS_KEY: testing
+  AWS_EC2_METADATA_DISABLED: "true"
+  AWS_DYNAMODB_TABLE: SolidaryTechVolunteers
+  DYNAMODB_ENDPOINT: http://moto:5000
+  SQS_ENDPOINT: http://moto:5000
+  AWS_SQS_URL: http://moto:5000/123456789012/donations
+services:
+  db:
+    <<: *limit
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_PASSWORD: ${DB_PASS:?}
+    volumes:
+      - postgres:/var/lib/postgresql/data
+      - ./scripts/init.sql:/docker-entrypoint-initdb.d/init.sql:ro
+      - ./ngo-service/db/init.sql:/ngo.sql:ro
+      - ./donation-service/db/init.sql:/donation.sql:ro
+    healthcheck:
+      test: ["CMD","pg_isready","-h","127.0.0.1","-U","postgres"]
+      interval: 3s
+      retries: 30
+  moto:
+    <<: *limit
+    image: motoserver/moto:5.1.11
+  init:
+    <<: *limit
+    image: solidarytech-fiap5-volunteer:lab
+    environment: *env
+    depends_on: [moto]
+    volumes: ["./scripts:/scripts:ro"]
+    command: ["python","/scripts/init.py"]
+  ngo:
+    <<: *limit
+    image: solidarytech-fiap5-ngo:lab
+    depends_on:
+      db: {condition: service_healthy}
+    environment:
+      PORT: "8081"
+      DATABASE_URL: postgres://postgres:${DB_PASS}@db/ngo_db?sslmode=disable
+  donation:
+    <<: *limit
+    image: solidarytech-fiap5-donation:lab
+    depends_on:
+      db: {condition: service_healthy}
+      init: {condition: service_completed_successfully}
+    environment:
+      <<: *env
+      PORT: "8082"
+      DATABASE_URL: postgres://postgres:${DB_PASS}@db/donation_db?sslmode=disable
+  volunteer:
+    <<: *limit
+    image: solidarytech-fiap5-volunteer:lab
+    depends_on:
+      init: {condition: service_completed_successfully}
+    environment:
+      <<: *env
+      PORT: "8083"
+    volumes: ["./scripts:/scripts:ro"]

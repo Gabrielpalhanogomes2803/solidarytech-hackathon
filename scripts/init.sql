@@ -1,0 +1,6 @@
+CREATE DATABASE ngo_db;
+CREATE DATABASE donation_db;
+\connect ngo_db
+\i /ngo.sql
+\connect donation_db
+\i /donation.sql
