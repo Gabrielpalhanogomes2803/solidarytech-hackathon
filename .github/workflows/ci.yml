@@ -29,7 +29,7 @@ jobs:
         run: |
           pipx run bandit -r ngo-service volunteer-service gitops/apps/files/schema.py -ll
           docker run --rm -v "$PWD/donation-service:/src:ro" -w /src securego/gosec:latest -severity high ./...
-      - uses: aquasecurity/trivy-action@0.33.1
+      - uses: aquasecurity/trivy-action@475ab18123c21804f6ef7a5d0f5c80d7f136cc78
         with:
           scan-type: fs
           scanners: vuln,secret,misconfig
@@ -47,7 +47,7 @@ jobs:
       - name: Inspecionar imagens
         run: |
           for s in donation ngo volunteer; do
-            docker run --rm -v /var/run/docker.sock:/var/run/docker.sock aquasec/trivy:0.69.3 image --severity CRITICAL --ignore-unfixed --exit-code 1 solidarytech-fiap5-$s:lab
+            docker run --rm -v /var/run/docker.sock:/var/run/docker.sock aquasec/trivy:0.77.0 image --severity CRITICAL --ignore-unfixed --exit-code 1 solidarytech-fiap5-$s:lab
           done
   publish:
     needs: validate
@@ -75,7 +75,7 @@ jobs:
             image=$REGISTRY/$repo:$GITHUB_SHA
             if ! aws ecr describe-images --repository-name "$repo" --image-ids imageTag=$GITHUB_SHA >/dev/null 2>&1; then
               docker build -t "$image" "$s-service"
-              docker run --rm -v /var/run/docker.sock:/var/run/docker.sock aquasec/trivy:0.69.3 image --severity CRITICAL --ignore-unfixed --exit-code 1 "$image"
+              docker run --rm -v /var/run/docker.sock:/var/run/docker.sock aquasec/trivy:0.77.0 image --severity CRITICAL --ignore-unfixed --exit-code 1 "$image"
               docker push "$image"
             fi
           done
