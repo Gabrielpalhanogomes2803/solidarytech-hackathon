@@ -1,5 +1,5 @@
 source scripts/lab-env.sh
-prefix="solidary-f5-$(awk -F'"' '/^run_id=/{print $2}' run.auto.tfvars)"
+prefix="solidary-f5-$(awk -F'"' '/^run_id[[:space:]]*=/{print $2}' run.auto.tfvars)"
 q=$(aws sqs get-queue-url --queue-name "$prefix-donations" --query QueueUrl --output text)
 id="academy-$(openssl rand -hex 6)"
 item=$(printf '{"volunteer_id":{"S":"%s"}}' "$id")

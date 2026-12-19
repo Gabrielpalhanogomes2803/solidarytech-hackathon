@@ -25,6 +25,9 @@ resource "aws_route_table_association" "private" {
   subnet_id      = aws_subnet.lab[count.index + 2].id
   route_table_id = aws_route_table.private.id
 }
+# EKS 1.35 usa criptografia de envelope por padrão desde 1.28. O scanner exige uma chave própria.
+# https://docs.aws.amazon.com/eks/latest/userguide/envelope-encryption.html
+#trivy:ignore:AWS-0039:exp:2027-01-30
 resource "aws_eks_cluster" "lab" {
   name     = local.prefix
   version  = "1.35"
