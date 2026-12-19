@@ -41,3 +41,11 @@ spec:
     automated: {prune: true, selfHeal: true}
     retry: {limit: 4}
 {{ end }}
+---
+apiVersion: v1
+kind: Secret
+metadata:
+  name: moto-only
+stringData:
+  AWS_ACCESS_KEY_ID: testing
+  AWS_SECRET_ACCESS_KEY: testing

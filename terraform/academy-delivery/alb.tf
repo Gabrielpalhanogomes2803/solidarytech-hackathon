@@ -11,8 +11,8 @@ resource "aws_security_group" "alb" {
   vpc_id      = var.vpc
   ingress {
     protocol    = "tcp"
-    from_port   = 80
-    to_port     = 80
+    from_port   = 443
+    to_port     = 443
     cidr_blocks = ["${var.admin_ip}/32"]
     description = "VPS only"
   }
@@ -59,8 +59,10 @@ resource "aws_autoscaling_attachment" "lab" {
 }
 resource "aws_lb_listener" "lab" {
   load_balancer_arn = aws_lb.lab.arn
-  port              = 80
-  protocol          = "HTTP"
+  port              = 443
+  protocol          = "HTTPS"
+  ssl_policy        = "ELBSecurityPolicy-TLS13-1-2-2021-06"
+  certificate_arn   = aws_acm_certificate.lab.arn
   default_action {
     type = "fixed-response"
     fixed_response {

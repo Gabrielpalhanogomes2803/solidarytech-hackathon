@@ -12,8 +12,6 @@ metadata:
   name: {{ $name }}
 data:
   PORT: "{{ $port }}"
-  AWS_ACCESS_KEY_ID: testing
-  AWS_SECRET_ACCESS_KEY: testing
   AWS_EC2_METADATA_DISABLED: "true"
   SQS_ENDPOINT: http://moto:5000
   DYNAMODB_ENDPOINT: http://moto:5000
@@ -58,6 +56,7 @@ spec:
           ports:
             - containerPort: {{ $port }}
           envFrom:
+            - secretRef: {name: moto-only}
             - configMapRef: {name: {{ $name }}}
           {{- if ne $name "volunteer" }}
             - secretRef: {name: {{ $name }}-db}
