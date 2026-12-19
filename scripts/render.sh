@@ -1,5 +1,7 @@
 set -euo pipefail
 helm lint gitops/apps
+helm lint gitops/academy
+grep -Eq '^ *version += "1\.35"$' terraform/academy-eks/eks.tf
 for s in donation ngo; do cmp "$s-service/db/init.sql" "gitops/apps/files/$s.sql"; done
 helm template solidarytech gitops/apps --namespace solidarytech | python3 -c '
 import sys,yaml

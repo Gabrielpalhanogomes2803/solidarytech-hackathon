@@ -29,3 +29,6 @@ credentials
 
 .tools/
 *.tfbackend
+
+lab.lock
+/terraform/academy-eks/finish

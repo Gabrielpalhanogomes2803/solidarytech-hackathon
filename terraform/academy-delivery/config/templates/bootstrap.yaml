@@ -1,0 +1,51 @@
+apiVersion: v1
+kind: Secret
+metadata:
+  name: schema-login
+stringData:
+  DB_HOST: {{ .Values.host | quote }}
+  PGPASSWORD: {{ .Values.password | quote }}
+{{ range $name := list "ngo" "donation" }}
+  {{ upper $name }}_PASSWORD: {{ printf "%s:%s" $name $.Values.password | sha256sum | quote }}
+{{ end }}
+{{ range $name := list "ngo" "donation" }}
+---
+apiVersion: v1
+kind: Secret
+metadata:
+  name: {{ $name }}-db
+stringData:
+  DATABASE_URL: {{ printf "postgresql://%s:%s@%s:5432/%s_db?sslmode=require" $name (printf "%s:%s" $name $.Values.password | sha256sum) $.Values.host $name | quote }}
+{{ end }}
+{{ if .Values.enabled }}
+---
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: solidarytech-lab
+  namespace: argocd
+  finalizers: [resources-finalizer.argocd.argoproj.io]
+spec:
+  project: default
+  source:
+    repoURL: https://github.com/Gabrielpalhanogomes2803/solidarytech-hackathon.git
+    targetRevision: {{ .Values.revision | quote }}
+    path: gitops/academy
+    helm:
+      valuesObject:
+        registry: {{ .Values.registry | quote }}
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: solidarytech
+  syncPolicy:
+    automated: {prune: true, selfHeal: true}
+    retry: {limit: 4}
+{{ end }}
+---
+apiVersion: v1
+kind: Secret
+metadata:
+  name: moto-only
+stringData:
+  AWS_ACCESS_KEY_ID: testing
+  AWS_SECRET_ACCESS_KEY: testing
