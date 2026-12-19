@@ -1,0 +1,81 @@
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: schema
+  annotations: {argocd.argoproj.io/sync-wave: "-3"}
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: schema
+  annotations: {argocd.argoproj.io/sync-wave: "-3"}
+data:
+{{ (.Files.Glob "files/*").AsConfig | indent 2 }}
+---
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: schema
+  annotations:
+    argocd.argoproj.io/hook: Sync
+    argocd.argoproj.io/hook-delete-policy: BeforeHookCreation,HookSucceeded
+    argocd.argoproj.io/sync-wave: "-2"
+spec:
+  backoffLimit: 3
+  activeDeadlineSeconds: 300
+  template:
+    spec:
+      serviceAccountName: schema
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 10001
+        seccompProfile: {type: RuntimeDefault}
+      restartPolicy: Never
+      volumes:
+        - name: files
+          configMap: {name: schema}
+      containers:
+        - name: setup
+          image: "{{ .Values.registry }}/solidarytech/ngo:{{ .Values.tag }}"
+          command: ["python", "/schema/schema.py"]
+          securityContext:
+            runAsNonRoot: true
+            readOnlyRootFilesystem: true
+            allowPrivilegeEscalation: false
+            capabilities: {drop: [ALL]}
+          resources:
+            requests: {cpu: 50m, memory: 96Mi}
+            limits: {cpu: 300m, memory: 256Mi}
+          volumeMounts:
+            - {name: files, mountPath: /schema, readOnly: true}
+          env:
+            - {name: AWS_DEFAULT_REGION, value: {{ .Values.region | quote }}}
+            - {name: DB_HOST, value: {{ .Values.host | quote }}}
+            - {name: MASTER_ID, value: {{ .Values.master | quote }}}
+            - {name: NGO_ID, value: {{ .Values.ngo | quote }}}
+            - {name: DONATION_ID, value: {{ .Values.donation | quote }}}
+---
+apiVersion: external-secrets.io/v1
+kind: SecretStore
+metadata:
+  name: aws
+spec:
+  provider:
+    aws:
+      service: SecretsManager
+      region: {{ .Values.region }}
+{{ range $name := list "ngo" "donation" }}
+---
+apiVersion: external-secrets.io/v1
+kind: ExternalSecret
+metadata:
+  name: {{ $name }}-db
+spec:
+  refreshInterval: 1h
+  secretStoreRef: {kind: SecretStore, name: aws}
+  target: {name: {{ $name }}-db}
+  data:
+    - secretKey: DATABASE_URL
+      remoteRef:
+        key: {{ index $.Values $name | quote }}
+{{ end }}

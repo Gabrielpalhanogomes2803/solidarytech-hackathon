@@ -1,0 +1,9 @@
+region: us-east-1
+registry: registry.invalid
+tag: unpublished
+host: postgres.invalid
+queue: https://sqs.invalid/donations
+master: pending-master
+ngo: pending-ngo
+donation: pending-donation
+allowedCIDR: 192.0.2.1/32

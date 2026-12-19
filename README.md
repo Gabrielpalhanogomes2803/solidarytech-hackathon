@@ -28,3 +28,11 @@ O teste cria registros fictícios e confere as três rotas de saúde, escrita e 
 ## Escopo
 
 Frente 01 de Gabriel e João. Esta etapa prepara os contêineres e o laboratório. Terraform, Kubernetes, CI/CD, GitOps e validação em nuvem seguem pendentes. Antes de criar recursos AWS, revisar custo e plano. Ao concluir cada teste, destruir somente a infraestrutura dedicada com o mesmo estado Terraform e conferir se restam recursos faturáveis.
+
+## Trabalho em equipe
+
+Consulte o [fluxo de PRs e os testes na VPS](docs/fundacao.md), o [planejamento Terraform](terraform/) e a [entrega GitOps](gitops/).
+
+## Plataforma
+
+Veja o [guia da Frente 01](docs/operacao.md) para contratos, revisão de custos, operação GitOps e encerramento do ambiente. Os diretórios terraform e gitops contêm código para revisão. Nenhum ambiente AWS está ativo nesta entrega.

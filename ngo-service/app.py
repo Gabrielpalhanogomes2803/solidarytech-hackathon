@@ -26,6 +26,25 @@ except Exception as e:
     log.critical(f"Erro ao conectar ao PostgreSQL: {e}")
     sys.exit(1)
 
+@app.route('/ready')
+def ready():
+    conn = None
+    try:
+        conn = pool.getconn()
+        with conn.cursor() as cur:
+            cur.execute("SELECT id FROM ngos LIMIT 0")
+        conn.rollback()
+        return jsonify(status="ready")
+    except psycopg2.Error:
+        if conn is not None:
+            pool.putconn(conn, close=True)
+            conn = None
+        return jsonify(status="unavailable"), 503
+    finally:
+        if conn is not None:
+            pool.putconn(conn)
+
+
 @app.route('/health')
 def health():
     return jsonify({"status": "ok", "service": "ngo-service"})
@@ -71,4 +90,4 @@ def get_ngos():
 
 if __name__ == '__main__':
     port = int(os.getenv("PORT", 8081))
-    app.run(host='0.0.0.0', port=port)
+    app.run(host='127.0.0.1', port=port)

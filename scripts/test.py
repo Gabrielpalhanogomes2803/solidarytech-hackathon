@@ -10,6 +10,7 @@ for host in ("ngo:8081","donation:8082","volunteer:8083"):
     for i in range(30):
         try:
             print(host,api(host+"/health"))
+            assert api(host+"/ready")["status"]=="ready"
             break
         except OSError:
             if i==29: raise
