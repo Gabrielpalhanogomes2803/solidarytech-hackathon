@@ -26,3 +26,6 @@ secrets*.yaml
 secrets*.yml
 credentials
 *.log
+
+.tools/
+*.tfbackend

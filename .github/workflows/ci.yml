@@ -1,0 +1,89 @@
+name: CI
+on:
+  workflow_dispatch:
+  pull_request:
+  push:
+    branches: [main, 'codex/**']
+permissions:
+  contents: read
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: hashicorp/setup-terraform@v3
+        with:
+          terraform_version: 1.12.2
+      - run: |
+          terraform fmt -check -recursive terraform
+          for d in bootstrap platform addons; do
+            terraform -chdir=terraform/$d init -backend=false -lockfile=readonly
+            terraform -chdir=terraform/$d validate
+          done
+      - uses: azure/setup-helm@v4
+        with:
+          version: v3.18.6
+      - run: pip install pyyaml && bash scripts/render.sh
+      - name: SAST
+        run: |
+          pipx run bandit -r ngo-service volunteer-service gitops/apps/files/schema.py -ll
+          docker run --rm -v "$PWD/donation-service:/src:ro" -w /src securego/gosec:latest -severity high ./...
+      - uses: aquasecurity/trivy-action@0.33.1
+        with:
+          scan-type: fs
+          scanners: vuln,secret,misconfig
+          severity: HIGH,CRITICAL
+          skip-dirs: .terraform
+          exit-code: '0'
+      - name: Build e integração
+        run: |
+          echo "DB_PASS=$(openssl rand -hex 24)" > .env
+          for s in donation ngo volunteer; do
+            docker build -t solidarytech-fiap5-$s:lab "$s-service"
+          done
+          docker compose up -d
+          docker compose exec -T volunteer python /scripts/test.py
+      - name: Inspecionar imagens
+        run: |
+          for s in donation ngo volunteer; do
+            docker run --rm -v /var/run/docker.sock:/var/run/docker.sock aquasec/trivy:0.69.3 image --severity CRITICAL --ignore-unfixed --exit-code 1 solidarytech-fiap5-$s:lab
+          done
+  publish:
+    needs: validate
+    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && vars.AWS_ENABLED == 'true'
+    runs-on: ubuntu-latest
+    permissions:
+      id-token: write
+      contents: write
+      pull-requests: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: ${{ vars.AWS_PUBLISH_ROLE }}
+          aws-region: ${{ vars.AWS_REGION }}
+      - uses: aws-actions/amazon-ecr-login@v2
+        id: login
+      - name: Publicar imagens verificadas e propor atualização no Git
+        env:
+          REGISTRY: ${{ steps.login.outputs.registry }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          for s in donation ngo volunteer; do
+            repo=solidarytech/$s
+            image=$REGISTRY/$repo:$GITHUB_SHA
+            if ! aws ecr describe-images --repository-name "$repo" --image-ids imageTag=$GITHUB_SHA >/dev/null 2>&1; then
+              docker build -t "$image" "$s-service"
+              docker run --rm -v /var/run/docker.sock:/var/run/docker.sock aquasec/trivy:0.69.3 image --severity CRITICAL --ignore-unfixed --exit-code 1 "$image"
+              docker push "$image"
+            fi
+          done
+          git switch -c "release/$GITHUB_SHA"
+          sed -i "s/^registry:.*/registry: $REGISTRY/;s/^tag:.*/tag: '$GITHUB_SHA'/" gitops/apps/values.yaml
+          git config user.name github-actions
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add gitops/apps/values.yaml
+          git commit -m "Atualiza imagens para $GITHUB_SHA"
+          git push origin HEAD
+          gh pr create --base main --title "Release $GITHUB_SHA" --body "Conferir imagens, configuração e plano de rollback antes do merge."
