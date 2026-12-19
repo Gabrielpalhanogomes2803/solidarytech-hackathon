@@ -38,12 +38,18 @@ spec:
         runAsNonRoot: true
         runAsUser: 10001
         seccompProfile: {type: RuntimeDefault}
+      volumes:
+        - name: tmp
+          emptyDir: {sizeLimit: 32Mi}
       containers:
         - name: {{ $name }}
           image: "{{ $.Values.registry }}/solidarytech/{{ $name }}:{{ $.Values.tag }}"
           securityContext:
+            readOnlyRootFilesystem: true
             allowPrivilegeEscalation: false
             capabilities: {drop: [ALL]}
+          volumeMounts:
+            - {name: tmp, mountPath: /tmp}
           ports:
             - containerPort: {{ $port }}
           envFrom:
@@ -55,7 +61,7 @@ spec:
             requests: {cpu: 100m, memory: 128Mi}
             limits: {cpu: 500m, memory: 384Mi}
           readinessProbe:
-            httpGet: {path: /health, port: {{ $port }}}
+            httpGet: {path: /ready, port: {{ $port }}}
             periodSeconds: 5
             timeoutSeconds: 2
           livenessProbe:
@@ -96,7 +102,7 @@ metadata:
   annotations:
     alb.ingress.kubernetes.io/scheme: internet-facing
     alb.ingress.kubernetes.io/target-type: ip
-    alb.ingress.kubernetes.io/healthcheck-path: /health
+    alb.ingress.kubernetes.io/healthcheck-path: /ready
     alb.ingress.kubernetes.io/inbound-cidrs: {{ .Values.allowedCIDR | quote }}
     alb.ingress.kubernetes.io/tags: Project=SolidaryTech,Environment=Production,CostCenter=NGO-Core
 spec:

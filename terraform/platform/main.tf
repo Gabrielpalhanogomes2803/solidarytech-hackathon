@@ -1,11 +1,4 @@
 variable "cluster_version" { type = string }
-variable "admin_cidrs" {
-  type = list(string)
-  validation {
-    condition     = length(var.admin_cidrs) > 0 && alltrue([for c in var.admin_cidrs : can(cidrnetmask(c)) && try(tonumber(split("/", c)[1]), 0) >= 24])
-    error_message = "Use faixas IPv4 administrativas /24 ou menores."
-  }
-}
 variable "zones" {
   type = list(string)
   validation {
@@ -70,10 +63,14 @@ resource "aws_eks_cluster" "main" {
     authentication_mode                         = "API"
     bootstrap_cluster_creator_admin_permissions = true
   }
+  encryption_config {
+    resources = ["secrets"]
+    provider { key_arn = aws_kms_key.project.arn }
+  }
   vpc_config {
     subnet_ids              = [for i in ["2", "3"] : aws_subnet.net[i].id]
     endpoint_private_access = true
-    public_access_cidrs     = var.admin_cidrs
+    endpoint_public_access  = false
   }
   depends_on = [aws_iam_role_policy_attachment.eks, aws_route_table_association.rt]
 }
@@ -165,3 +162,8 @@ output "db_host" { value = aws_db_instance.db.address }
 output "queue_url" { value = aws_sqs_queue.events.url }
 output "vpc_id" { value = aws_vpc.main.id }
 output "repositories" { value = { for k, v in aws_ecr_repository.app : k => v.repository_url } }
+resource "aws_kms_key" "project" {
+  description             = "SolidaryTech platform"
+  enable_key_rotation     = true
+  deletion_window_in_days = 10
+}

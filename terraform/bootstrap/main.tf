@@ -13,7 +13,11 @@ resource "aws_s3_bucket_versioning" "state" {
 resource "aws_s3_bucket_server_side_encryption_configuration" "state" {
   bucket = aws_s3_bucket.state.id
   rule {
-    apply_server_side_encryption_by_default { sse_algorithm = "AES256" }
+    bucket_key_enabled = true
+    apply_server_side_encryption_by_default {
+      sse_algorithm     = "aws:kms"
+      kms_master_key_id = aws_kms_key.project.arn
+    }
   }
 }
 resource "aws_s3_bucket_policy" "tls" {
@@ -21,3 +25,9 @@ resource "aws_s3_bucket_policy" "tls" {
   policy = jsonencode({ Version = "2012-10-17", Statement = [{ Effect = "Deny", Principal = "*", Action = "s3:*", Resource = [aws_s3_bucket.state.arn, "${aws_s3_bucket.state.arn}/*"], Condition = { Bool = { "aws:SecureTransport" = "false" } } }] })
 }
 output "bucket" { value = aws_s3_bucket.state.id }
+output "state_key_arn" { value = aws_kms_key.project.arn }
+resource "aws_kms_key" "project" {
+  description             = "SolidaryTech bootstrap"
+  enable_key_rotation     = true
+  deletion_window_in_days = 10
+}

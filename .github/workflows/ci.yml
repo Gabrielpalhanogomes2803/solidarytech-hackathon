@@ -35,7 +35,7 @@ jobs:
           scanners: vuln,secret,misconfig
           severity: HIGH,CRITICAL
           skip-dirs: .terraform
-          exit-code: '0'
+          exit-code: '1'
       - name: Build e integração
         run: |
           echo "DB_PASS=$(openssl rand -hex 24)" > .env

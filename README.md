@@ -32,3 +32,7 @@ Frente 01 de Gabriel e João. Esta etapa prepara os contêineres e o laboratóri
 ## Trabalho em equipe
 
 Consulte o [fluxo de PRs e os testes na VPS](docs/fundacao.md), o [planejamento Terraform](terraform/) e a [entrega GitOps](gitops/).
+
+## Plataforma
+
+Veja o [guia da Frente 01](docs/operacao.md) para contratos, revisão de custos, operação GitOps e encerramento do ambiente. Os diretórios terraform e gitops contêm código para revisão. Nenhum ambiente AWS está ativo nesta entrega.

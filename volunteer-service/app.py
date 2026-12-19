@@ -29,6 +29,17 @@ except Exception as e:
     log.critical(f"Falha ao conectar no DynamoDB: {e}")
     sys.exit(1)
 
+@app.route('/ready')
+def ready():
+    try:
+        table.reload()
+        if table.table_status == "ACTIVE":
+            return jsonify(status="ready")
+    except Exception:
+        log.warning("Tabela indisponível")
+    return jsonify(status="unavailable"), 503
+
+
 @app.route('/health')
 def health():
     return jsonify({"status": "ok", "service": "volunteer-service"})

@@ -26,6 +26,10 @@ spec:
   template:
     spec:
       serviceAccountName: schema
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 10001
+        seccompProfile: {type: RuntimeDefault}
       restartPolicy: Never
       volumes:
         - name: files
@@ -36,6 +40,7 @@ spec:
           command: ["python", "/schema/schema.py"]
           securityContext:
             runAsNonRoot: true
+            readOnlyRootFilesystem: true
             allowPrivilegeEscalation: false
             capabilities: {drop: [ALL]}
           resources:

@@ -5,7 +5,7 @@ resource "aws_secretsmanager_secret" "app" {
 locals {
   permissions = {
     donation  = [{ Action = ["sqs:SendMessage"], Resource = [aws_sqs_queue.events.arn], Effect = "Allow" }]
-    volunteer = [{ Action = ["dynamodb:PutItem", "dynamodb:Scan"], Resource = [aws_dynamodb_table.volunteers.arn], Effect = "Allow" }]
+    volunteer = [{ Action = ["dynamodb:DescribeTable", "dynamodb:PutItem", "dynamodb:Scan"], Resource = [aws_dynamodb_table.volunteers.arn], Effect = "Allow" }]
     schema    = [{ Action = ["secretsmanager:GetSecretValue"], Resource = [aws_db_instance.db.master_user_secret[0].secret_arn], Effect = "Allow" }, { Action = ["secretsmanager:GetSecretValue", "secretsmanager:PutSecretValue"], Resource = [for s in aws_secretsmanager_secret.app : s.arn], Effect = "Allow" }]
     external  = [{ Action = ["secretsmanager:GetSecretValue", "secretsmanager:DescribeSecret"], Resource = [for s in aws_secretsmanager_secret.app : s.arn], Effect = "Allow" }]
   }
