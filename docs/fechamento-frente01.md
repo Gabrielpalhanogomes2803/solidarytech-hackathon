@@ -29,6 +29,24 @@ bash varredura.sh
 
 O script só lê. Se listar algo, conferir o estado guardado na VPS e repetir o `destroy` por ele. Não apagar pelo console sem antes comparar com o estado.
 
+## Próximo ensaio na Academy
+
+Serve para confirmar as tags nos nós, medir o consumo no EKS e gravar evidências. Não cobre OIDC nem Pod Identity.
+
+Regras do Learner Lab que afetam o plano: orçamento de US$ 50, com perda do ambiente se for ultrapassado; sessão de quatro horas; no fim da sessão só as instâncias EC2 param, e RDS, balanceador e NAT continuam cobrando. O gasto exibido no painel pode atrasar de 8 a 12 horas.
+
+1. Rodar pela VPS usada em 19/12. Os scripts exigem Linux, e o estado do Terraform precisa sobreviver à sessão. O CloudShell não serve para isso: ele encerra por inatividade e pode perder o estado.
+2. Construir as imagens com o código desta branch e publicar com uma tag nova. Atualizar `tag` em `gitops/academy/values.yaml` e em `scripts/lab-images.sh`, que ainda usam `55d70e0`.
+3. Conferir 27 criações no plano e seguir o [roteiro do ensaio](ensaio-academy.md).
+4. Com o cluster no ar, guardar as tags das instâncias e o consumo sob carga:
+
+```bash
+aws ec2 describe-instances --filters Name=tag:Project,Values=SolidaryTech --query 'Reservations[].Instances[].[InstanceId,Tags[?Key==`CostCenter`]|[0].Value]' --output table
+kubectl -n solidarytech top pods
+```
+
+5. Reservar a última hora para o `destroy` e terminar com `bash finops/varredura.sh`.
+
 ## Janela de integração em conta compatível
 
 A Academy não serve para esta parte: no ensaio, ela não forneceu a função de Pod Identity e negou o uso da LabRole. Requisitos: conta com permissão para IAM, orçamento aprovado e cerca de quatro horas. A plataforma custa por volta de US$ 0,30 por hora.

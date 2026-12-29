@@ -25,9 +25,10 @@ for svc in ("ngo", "donation", "volunteer", "db", "moto"):
         if v:
             print(f"| {svc} | {label} | {sum(x[0] for x in v)/len(v):.0f}m | {max(x[0] for x in v):.0f}m | {max(x[1] for x in v):.0f} MiB |")
 m = json.loads((out / "k6.json").read_text())["metrics"]
-print("\n| Carga | p95 | p99 | Falhas |\n|---|---|---|---|")
-for c in ("20rps", "60rps", "120rps"):
-    d, f = m[f"http_req_duration{{carga:{c}}}"], m[f"http_req_failed{{carga:{c}}}"]
-    print(f"| {c} | {d['p(95)']:.1f} ms | {d['p(99)']:.1f} ms | {f['value']*100:.2f}% |")
+print("\n| Serviço | Carga total | p95 | p99 | Falhas |\n|---|---|---|---|---|")
+for svc in ("ngo", "donation", "volunteer"):
+    for c in ("20rps", "60rps", "120rps"):
+        d, f = (m[f"{k}{{servico:{svc},carga:{c}}}"] for k in ("http_req_duration", "http_req_failed"))
+        print(f"| {svc} | {c[:-3]} rps | {d['p(95)']:.1f} ms | {d['p(99)']:.1f} ms | {f['value']*100:.2f}% |")
 print(f"\nRequisições: {m['http_reqs']['count']}. Iterações descartadas: {m.get('dropped_iterations', {}).get('count', 0)}. "
       f"Conexões simultâneas em donation_db, máximo amostrado: {max(conns or [0])}.")
