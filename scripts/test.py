@@ -23,6 +23,17 @@ v=api("volunteer:8083/volunteers",dict(name="Lab",email=email,ngo_id=key))
 assert any(x["volunteer_id"]==v["volunteer_id"] for x in api(f"volunteer:8083/volunteers/{key}"))
 d=api("donation:8082/donations",dict(ngo_id=key,amount=15,donor_name=email))
 assert any(x["id"]==d["id"] and x["status"]=="APPROVED" for x in api("donation:8082/donations"))
+# Paginação: três doações novas, lidas de duas em duas pelo cabeçalho Link.
+ids=[api("donation:8082/donations",dict(ngo_id=key,amount=1,donor_name=email))["id"] for _ in range(3)]
+with urlopen("http://donation:8082/donations?limit=2",timeout=5) as r:
+    first=[x["id"] for x in json.load(r)]
+    link=r.headers["Link"]
+assert first==ids[:0:-1] and link.endswith('rel="next"'), (first,link)
+with urlopen("http://donation:8082"+link[1:link.index(">")],timeout=5) as r:
+    assert [x["id"] for x in json.load(r)]==[ids[0],d["id"]]
+with urlopen(f"http://donation:8082/donations?before_id={min(x['id'] for x in api('donation:8082/donations?limit=500'))}",timeout=5) as r:
+    assert json.load(r)==[] and r.headers["Link"] is None
+print("OK paginação de doações")
 q=boto3.client("sqs",region_name="us-east-1",endpoint_url="http://moto:5000")
 for _ in range(5):
     msgs=q.receive_message(QueueUrl=os.environ["AWS_SQS_URL"],WaitTimeSeconds=2,MaxNumberOfMessages=10)

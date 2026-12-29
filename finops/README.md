@@ -82,7 +82,7 @@ Não houve falha HTTP, reinício nem falta de memória. A 120 rps o Moto atingiu
 
 - Consumo com `kubectl top pods` e disparo real do HPA. O Compose aplica os limites, mas não usa `requests`.
 - Voluntários acima de 12 requisições por segundo, com o DynamoDB real.
-- As listagens ficaram fora da carga. `GET /donations` devolve a tabela inteira e, com muitos registros, pode ultrapassar os 128Mi. Paginar antes de carregar dados em volume.
+- As listagens ficaram fora da carga. `GET /donations` devolve até 100 registros por página, com máximo de 500. `GET /ngos` e `GET /volunteers/{ngo_id}` ainda devolvem tudo.
 
 ### Como repetir
 
