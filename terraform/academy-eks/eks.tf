@@ -51,12 +51,31 @@ resource "aws_eks_cluster" "lab" {
     public_access_cidrs     = var.external_runner ? ["${var.admin_ip}/32"] : null
   }
 }
+# default_tags não alcança as instâncias e os volumes criados pelo grupo de nós.
+resource "aws_launch_template" "nodes" {
+  name_prefix = local.prefix
+  metadata_options {
+    http_tokens                 = "required"
+    http_put_response_hop_limit = 1
+  }
+  dynamic "tag_specifications" {
+    for_each = ["instance", "volume"]
+    content {
+      resource_type = tag_specifications.value
+      tags          = local.tags
+    }
+  }
+}
 resource "aws_eks_node_group" "lab" {
   cluster_name    = aws_eks_cluster.lab.name
   node_group_name = "lab"
   node_role_arn   = var.node_role
   subnet_ids      = slice(aws_subnet.lab[*].id, 2, 4)
   instance_types  = ["t3.medium"]
+  launch_template {
+    id      = aws_launch_template.nodes.id
+    version = aws_launch_template.nodes.latest_version
+  }
   scaling_config {
     desired_size = 2
     max_size     = 2

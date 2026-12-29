@@ -2,7 +2,7 @@ source scripts/lab-env.sh
 exec 9>lab.lock
 flock -n 9 || exit 2
 test ! -f terraform.tfstate
-grep -q '^Plan: 26 to add, 0 to change, 0 to destroy.' plan.log
+grep -q '^Plan: 27 to add, 0 to change, 0 to destroy.' plan.log
 cleanup() {
   echo "CLEANING $(date -u)"
   if test -s ../academy-delivery/terraform.tfstate; then

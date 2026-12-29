@@ -5,9 +5,11 @@ import (
 	"database/sql"
 	"encoding/json"
 	"log"
+	"math"
 	"net/http"
 	"os"
 	"time"
+	"unicode/utf8"
 
 	"github.com/aws/aws-sdk-go/aws"
 	"github.com/aws/aws-sdk-go/aws/session"
@@ -23,6 +25,12 @@ type Donation struct {
 	DonorName string    `json:"donor_name"`
 	Status    string    `json:"status"`
 	CreatedAt time.Time `json:"created_at"`
+}
+
+// Limites das colunas da tabela donations. Fora deles o banco recusaria com erro 500.
+func (d Donation) valid() bool {
+	name := utf8.RuneCountInString(d.DonorName)
+	return d.NgoID > 0 && d.NgoID <= math.MaxInt32 && d.Amount >= 0.01 && d.Amount < 99999999.99 && name > 0 && name <= 100
 }
 
 type App struct {
@@ -48,6 +56,10 @@ func main() {
 	if err != nil || db.Ping() != nil {
 		log.Fatalf("Erro ao conectar ao banco de dados: %v", err)
 	}
+	// Quatro réplicas no teto do HPA somam 40 conexões e cabem no RDS micro.
+	db.SetMaxOpenConns(10)
+	db.SetMaxIdleConns(10)
+	db.SetConnMaxLifetime(30 * time.Minute)
 	log.Println("Conectado ao PostgreSQL (donation-service).")
 
 	var sqsSvc *sqs.SQS
@@ -97,6 +109,11 @@ func (a *App) DonationHandler(w http.ResponseWriter, r *http.Request) {
 		var d Donation
 		if err := json.NewDecoder(r.Body).Decode(&d); err != nil {
 			http.Error(w, `{"error":"Payload inválido"}`, http.StatusBadRequest)
+			return
+		}
+
+		if !d.valid() {
+			http.Error(w, `{"error":"Dados da doação inválidos"}`, http.StatusBadRequest)
 			return
 		}
 

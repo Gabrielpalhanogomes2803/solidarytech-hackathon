@@ -32,6 +32,12 @@ variable "github_oidc_arn" {
   type    = string
   default = null
 }
+# Repositórios novos emitem o subject imutável, com os IDs do dono e do repositório.
+# Conferir: gh api repos/DONO/REPO/actions/oidc/customization/sub --jq .sub_claim_prefix
+variable "github_subject_prefix" {
+  type    = string
+  default = "repo:Gabrielpalhanogomes2803@244806121/solidarytech-hackathon@1503376459"
+}
 resource "aws_iam_openid_connect_provider" "github" {
   count          = var.github_oidc_arn == null ? 1 : 0
   url            = "https://token.actions.githubusercontent.com"
@@ -39,7 +45,7 @@ resource "aws_iam_openid_connect_provider" "github" {
 }
 resource "aws_iam_role" "publisher" {
   name               = "${local.name}-publisher"
-  assume_role_policy = jsonencode({ Version = "2012-10-17", Statement = [{ Effect = "Allow", Principal = { Federated = coalesce(var.github_oidc_arn, try(aws_iam_openid_connect_provider.github[0].arn, null)) }, Action = "sts:AssumeRoleWithWebIdentity", Condition = { StringEquals = { "token.actions.githubusercontent.com:aud" = "sts.amazonaws.com", "token.actions.githubusercontent.com:sub" = "repo:Gabrielpalhanogomes2803/solidarytech-hackathon:ref:refs/heads/main" } } }] })
+  assume_role_policy = jsonencode({ Version = "2012-10-17", Statement = [{ Effect = "Allow", Principal = { Federated = coalesce(var.github_oidc_arn, try(aws_iam_openid_connect_provider.github[0].arn, null)) }, Action = "sts:AssumeRoleWithWebIdentity", Condition = { StringEquals = { "token.actions.githubusercontent.com:aud" = "sts.amazonaws.com", "token.actions.githubusercontent.com:sub" = "${var.github_subject_prefix}:ref:refs/heads/main" } } }] })
 }
 resource "aws_iam_role_policy" "publish" {
   role   = aws_iam_role.publisher.id

@@ -3,3 +3,14 @@ tag: "55d70e0"
 region: us-east-1
 queue: http://moto:5000/123456789012/donations
 release: lab-v1
+# Alterar só com medição: ver finops/README.md.
+resources:
+  ngo:
+    requests: {cpu: 50m, memory: 64Mi}
+    limits: {cpu: 500m, memory: 128Mi}
+  donation:
+    requests: {cpu: 100m, memory: 32Mi}
+    limits: {cpu: 500m, memory: 128Mi}
+  volunteer:
+    requests: {cpu: 50m, memory: 96Mi}
+    limits: {cpu: 500m, memory: 192Mi}
