@@ -4,10 +4,13 @@ import (
 	"context"
 	"database/sql"
 	"encoding/json"
+	"fmt"
 	"log"
 	"math"
 	"net/http"
+	"net/url"
 	"os"
+	"strconv"
 	"time"
 	"unicode/utf8"
 
@@ -31,6 +34,27 @@ type Donation struct {
 func (d Donation) valid() bool {
 	name := utf8.RuneCountInString(d.DonorName)
 	return d.NgoID > 0 && d.NgoID <= math.MaxInt32 && d.Amount >= 0.01 && d.Amount < 99999999.99 && name > 0 && name <= 100
+}
+
+const (
+	defaultLimit = 100
+	maxLimit     = 500
+)
+
+// page lê limit e before_id. Sem before_id, começa pela doação mais recente.
+func page(q url.Values) (limit, before int, err error) {
+	limit, before = defaultLimit, math.MaxInt32
+	if v := q.Get("limit"); v != "" {
+		if limit, err = strconv.Atoi(v); err != nil || limit < 1 || limit > maxLimit {
+			return 0, 0, fmt.Errorf("limit deve estar entre 1 e %d", maxLimit)
+		}
+	}
+	if v := q.Get("before_id"); v != "" {
+		if before, err = strconv.Atoi(v); err != nil || before < 1 || before > math.MaxInt32 {
+			return 0, 0, fmt.Errorf("before_id deve ser um identificador positivo")
+		}
+	}
+	return limit, before, nil
 }
 
 type App struct {
@@ -139,8 +163,15 @@ func (a *App) DonationHandler(w http.ResponseWriter, r *http.Request) {
 	}
 
 	if r.Method == http.MethodGet {
-		rows, err := a.DB.Query("SELECT id, ngo_id, amount, donor_name, status, created_at FROM donations ORDER BY id DESC")
+		limit, before, err := page(r.URL.Query())
 		if err != nil {
+			http.Error(w, fmt.Sprintf(`{"error":%q}`, err.Error()), http.StatusBadRequest)
+			return
+		}
+		// Busca um registro a mais para saber se existe próxima página.
+		rows, err := a.DB.QueryContext(r.Context(), "SELECT id, ngo_id, amount, donor_name, status, created_at FROM donations WHERE id < $1 ORDER BY id DESC LIMIT $2", before, limit+1)
+		if err != nil {
+			log.Printf("Erro ao listar doações: %v", err)
 			http.Error(w, `{"error":"Erro interno"}`, http.StatusInternalServerError)
 			return
 		}
@@ -149,8 +180,21 @@ func (a *App) DonationHandler(w http.ResponseWriter, r *http.Request) {
 		donations := []Donation{}
 		for rows.Next() {
 			var d Donation
-			rows.Scan(&d.ID, &d.NgoID, &d.Amount, &d.DonorName, &d.Status, &d.CreatedAt)
+			if err := rows.Scan(&d.ID, &d.NgoID, &d.Amount, &d.DonorName, &d.Status, &d.CreatedAt); err != nil {
+				log.Printf("Erro ao ler doação: %v", err)
+				http.Error(w, `{"error":"Erro interno"}`, http.StatusInternalServerError)
+				return
+			}
 			donations = append(donations, d)
+		}
+		if err := rows.Err(); err != nil {
+			log.Printf("Erro ao listar doações: %v", err)
+			http.Error(w, `{"error":"Erro interno"}`, http.StatusInternalServerError)
+			return
+		}
+		if len(donations) > limit {
+			donations = donations[:limit]
+			w.Header().Set("Link", fmt.Sprintf(`</donations?limit=%d&before_id=%d>; rel="next"`, limit, donations[limit-1].ID))
 		}
 
 		json.NewEncoder(w).Encode(donations)
