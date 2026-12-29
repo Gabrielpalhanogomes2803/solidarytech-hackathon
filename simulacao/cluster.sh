@@ -64,11 +64,11 @@ ids=$(jq -c .secret_ids.value "$out/saidas.json")
 sed -i "s|^registry:.*|registry: sim|;s|^host:.*|host: postgres.simulacao.svc|;s|^queue:.*|queue: $queue|;s|^master:.*|master: $(jq -r .master <<<"$ids")|;s|^ngo:.*|ngo: $(jq -r .ngo <<<"$ids")|;s|^donation:.*|donation: $(jq -r .donation <<<"$ids")|" "$work/gitops/apps/values.yaml"
 g add -A; release v1
 sed "s|repoURL:.*|repoURL: http://$host:8900/solidarytech-hackathon.git|" gitops/cluster/application.yaml | kubectl apply -f -
-state() { kubectl -n argocd get app solidarytech -o jsonpath='{.status.sync.revision} {.status.sync.status} {.status.health.status}'; }
+state() { kubectl -n argocd get app solidarytech -o jsonpath='{.status.sync.revision} {.status.sync.status} {.status.health.status} {.status.operationState.phase}'; }
 refresh() { kubectl -n argocd annotate app solidarytech argocd.argoproj.io/refresh=normal --overwrite > /dev/null; }
 wait_app() { # Espera o commit atual ficar Synced e Healthy.
-  local want t0=$SECONDS; want="$(g rev-parse HEAD) Synced Healthy"; refresh
-  until [ "$(state)" = "$want" ]; do
+  local want t0=$SECONDS; want="$(g rev-parse HEAD) Synced Healthy fim"; refresh
+  until [[ "$(state)" =~ ^${want% *}\ (Succeeded|Failed)$ ]]; do
     # Sem ALB, o Ingress nunca receberia endereço e o Argo CD ficaria em Progressing.
     kubectl $ns patch ingress solidarytech --subresource=status --type=merge -p '{"status":{"loadBalancer":{"ingress":[{"hostname":"alb.simulacao.invalid"}]}}}' >/dev/null 2>&1 || true
     if ((SECONDS - t0 > 240)); then
@@ -135,17 +135,29 @@ sleep 5; release v2; wait_app | tee -a "$ev/release-rollback.txt"; images_now | 
 wait $traffic; tee -a "$ev/release-rollback.txt" < "$out/trafego.txt"
 grep -q 'falhas 0,' "$out/trafego.txt"
 
-say "Release com defeito e rollback pelo Git" | tee -a "$ev/release-rollback.txt"
+say "Release com defeito" | tee -a "$ev/release-rollback.txt"
 release v3-inexistente; refresh
 for _ in $(seq 40); do kubectl $ns get pods | grep -qE 'ErrImagePull|ImagePullBackOff' && break; sleep 3; done
-kubectl $ns get pods -o wide | cut -c1-90 | tee -a "$ev/release-rollback.txt"
-kubectl $ns get pods | grep -qE 'ErrImagePull|ImagePullBackOff'
+kubectl $ns get pods | tee -a "$ev/release-rollback.txt"
+kubectl $ns get pods | grep -qE '^schema.*(ErrImagePull|ImagePullBackOff)'
 load defeito 10s 10 | tee "$out/defeito.txt" | tee -a "$ev/release-rollback.txt"
 grep -q 'falhas 0,' "$out/defeito.txt"
+echo "O Job de schema falhou antes e nenhum serviço saiu da v2:" | tee -a "$ev/release-rollback.txt"
+images_now | tee -a "$ev/release-rollback.txt"
 g revert --no-edit HEAD > /dev/null; g push -q "$git_dir" main
+# A sincronização presa segura as próximas até o prazo do Job (300 s). Equivale a argocd app terminate-op.
+kubectl -n argocd patch app solidarytech --type=merge -p '{"status":{"operationState":{"phase":"Terminating"}}}' > /dev/null
+wait_app | tee -a "$ev/release-rollback.txt"
+
+say "Rollback da v2 para a v1 pelo Git, com tráfego" | tee -a "$ev/release-rollback.txt"
+load trafego 60s 10 > "$out/rollback.txt" & traffic=$!
+sleep 5; g revert --no-edit "$(g log --format=%H -1 --grep='para v2$')" > /dev/null; g push -q "$git_dir" main
 wait_app | tee -a "$ev/release-rollback.txt"; images_now | tee -a "$ev/release-rollback.txt"
-g log --format='%h %s' -4 | tee -a "$ev/release-rollback.txt"
-[ "$(kubectl $ns get deploy -o jsonpath='{.items[*].spec.template.spec.containers[0].image}' | tr ' ' '\n' | grep -c ':v2$')" = 3 ]
+[ "$(kubectl $ns get deploy -o jsonpath='{.items[*].spec.template.spec.containers[0].image}' | tr ' ' '\n' | grep -c ':v1$')" = 3 ]
+wait $traffic; tee -a "$ev/release-rollback.txt" < "$out/rollback.txt"
+grep -q 'falhas 0,' "$out/rollback.txt"
+kubectl $ns exec deploy/volunteer -- python -c 'import json,urllib.request as u; d=json.load(u.urlopen("http://donation/donations")); assert d; print("Doações preservadas após o rollback:", len(d))' | tee -a "$ev/release-rollback.txt"
+g log --format='%h %s' -5 | tee -a "$ev/release-rollback.txt"
 
 say "HPA sob carga" | tee "$ev/hpa.txt"
 for _ in $(seq 30); do kubectl $ns get hpa | grep -q unknown || break; sleep 4; done
