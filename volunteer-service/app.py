@@ -68,17 +68,27 @@ def register_volunteer():
 
 @app.route('/volunteers/<int:ngo_id>', methods=['GET'])
 def get_volunteers_by_ngo(ngo_id):
+    limit = request.args.get('limit', 100, type=int)
+    after = request.args.get('after')
+    if request.args.get('limit', '100').strip() != str(limit) or not 1 <= limit <= 500:
+        return jsonify({"error": "limit deve estar entre 1 e 500"}), 400
     try:
         # Nota para avaliação dos alunos: Operação Scan simplificada para fins de desenvolvimento.
         # Em cenários complexos de produção, índices globais secundários (GSI) seriam exigidos.
         query = {'FilterExpression': boto3.dynamodb.conditions.Attr('ngo_id').eq(ngo_id)}
+        if after:
+            query['ExclusiveStartKey'] = {'volunteer_id': after}
         items = []
         while True:
             # Cada página do Scan lê até 1 MB, antes do filtro.
             response = table.scan(**query)
             items.extend(response.get('Items', []))
-            if 'LastEvaluatedKey' not in response:
-                return jsonify(items), 200
+            if len(items) > limit or 'LastEvaluatedKey' not in response:
+                page = jsonify(items[:limit])
+                if len(items) > limit:
+                    last = items[limit - 1]['volunteer_id']
+                    page.headers['Link'] = f'</volunteers/{ngo_id}?limit={limit}&after={last}>; rel="next"'
+                return page, 200
             query['ExclusiveStartKey'] = response['LastEvaluatedKey']
     except Exception as e:
         log.error(f"Erro ao buscar dados no DynamoDB: {e}")

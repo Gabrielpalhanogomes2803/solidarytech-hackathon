@@ -1,10 +1,18 @@
 package main
 
 import (
+	"net/http"
 	"net/http/httptest"
 	"net/url"
 	"strings"
+	"sync/atomic"
 	"testing"
+	"time"
+
+	"github.com/aws/aws-sdk-go/aws"
+	"github.com/aws/aws-sdk-go/aws/credentials"
+	"github.com/aws/aws-sdk-go/aws/session"
+	"github.com/aws/aws-sdk-go/service/sqs"
 )
 
 func TestValid(t *testing.T) {
@@ -62,5 +70,39 @@ func TestInvalidPageIsBadRequest(t *testing.T) {
 	(&App{}).DonationHandler(w, httptest.NewRequest("GET", "/donations?limit=0", nil))
 	if w.Code != 400 {
 		t.Fatalf("esperado 400, recebido %d", w.Code)
+	}
+}
+
+// A fila recusa as duas primeiras chamadas. O evento precisa chegar na terceira.
+func TestEventIsRetried(t *testing.T) {
+	var calls atomic.Int32
+	queue := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if calls.Add(1) < 3 {
+			w.WriteHeader(http.StatusInternalServerError)
+			return
+		}
+		w.Header().Set("Content-Type", "application/x-amz-json-1.0")
+		w.Write([]byte(`{"MessageId":"1"}`))
+	}))
+	defer queue.Close()
+	sess := session.Must(session.NewSession(&aws.Config{
+		Region: aws.String("us-east-1"), Endpoint: &queue.URL, MaxRetries: aws.Int(0),
+		Credentials: credentials.NewStaticCredentials("x", "x", ""), DisableComputeChecksums: aws.Bool(true),
+	}))
+	(&App{SqsSvc: sqs.New(sess), SqsQueueURL: queue.URL + "/1/q"}).sendNotificationEvent(Donation{ID: 7})
+	if calls.Load() != 3 {
+		t.Fatalf("esperadas 3 chamadas, recebidas %d", calls.Load())
+	}
+}
+
+func TestWaitEvents(t *testing.T) {
+	a := &App{}
+	a.events.Add(1)
+	if a.waitEvents(20 * time.Millisecond) {
+		t.Fatal("não deveria terminar com evento pendente")
+	}
+	a.events.Done()
+	if !a.waitEvents(time.Second) {
+		t.Fatal("deveria terminar sem eventos")
 	}
 }

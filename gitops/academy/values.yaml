@@ -1,5 +1,6 @@
 registry: registry.invalid/lab
-tag: "55d70e0"
+# Trocar a cada mudança nos serviços. scripts/lab-images.sh publica com esta tag.
+tag: "lab-v2"
 region: us-east-1
 queue: http://moto:5000/123456789012/donations
 release: lab-v1

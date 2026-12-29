@@ -10,7 +10,10 @@ import (
 	"net/http"
 	"net/url"
 	"os"
+	"os/signal"
 	"strconv"
+	"sync"
+	"syscall"
 	"time"
 	"unicode/utf8"
 
@@ -61,6 +64,7 @@ type App struct {
 	DB          *sql.DB
 	SqsSvc      *sqs.SQS
 	SqsQueueURL string
+	events      sync.WaitGroup
 }
 
 func main() {
@@ -117,7 +121,24 @@ func main() {
 
 	log.Printf("donation-service rodando na porta %s", port)
 	server := &http.Server{Addr: ":" + port, Handler: mux, ReadHeaderTimeout: 5 * time.Second, ReadTimeout: 10 * time.Second, WriteTimeout: 15 * time.Second}
-	log.Fatal(server.ListenAndServe())
+	stop, cancel := signal.NotifyContext(context.Background(), syscall.SIGTERM, os.Interrupt)
+	defer cancel()
+	go func() {
+		if err := server.ListenAndServe(); err != http.ErrServerClosed {
+			log.Fatal(err)
+		}
+	}()
+	<-stop.Done()
+	// O Kubernetes espera 30 s: 5 s do preStop, até 10 s para as requisições e 12 s para os eventos.
+	ctx, done := context.WithTimeout(context.Background(), 10*time.Second)
+	defer done()
+	if err := server.Shutdown(ctx); err != nil {
+		log.Printf("Requisições interrompidas no desligamento: %v", err)
+	}
+	if !app.waitEvents(12 * time.Second) {
+		log.Println("Desligando com eventos pendentes.")
+	}
+	log.Println("Desligamento concluído.")
 }
 
 func (a *App) HealthHandler(w http.ResponseWriter, r *http.Request) {
@@ -154,7 +175,11 @@ func (a *App) DonationHandler(w http.ResponseWriter, r *http.Request) {
 		}
 
 		if a.SqsSvc != nil {
-			go a.sendNotificationEvent(d)
+			a.events.Add(1)
+			go func() {
+				defer a.events.Done()
+				a.sendNotificationEvent(d)
+			}()
 		}
 
 		w.WriteHeader(http.StatusCreated)
@@ -204,13 +229,35 @@ func (a *App) DonationHandler(w http.ResponseWriter, r *http.Request) {
 	http.Error(w, `{"error":"Método não permitido"}`, http.StatusMethodNotAllowed)
 }
 
+// waitEvents informa se todos os eventos terminaram dentro do prazo.
+func (a *App) waitEvents(limit time.Duration) bool {
+	done := make(chan struct{})
+	go func() { a.events.Wait(); close(done) }()
+	select {
+	case <-done:
+		return true
+	case <-time.After(limit):
+		return false
+	}
+}
+
+// Três tentativas. Se todas falharem, o log guarda o id para reenvio manual.
 func (a *App) sendNotificationEvent(d Donation) {
 	body, _ := json.Marshal(d)
-	_, err := a.SqsSvc.SendMessage(&sqs.SendMessageInput{
-		MessageBody: aws.String(string(body)),
-		QueueUrl:    aws.String(a.SqsQueueURL),
-	})
-	if err != nil {
-		log.Printf("Falha ao despachar evento SQS: %v", err)
+	var err error
+	for attempt := 1; attempt <= 3; attempt++ {
+		ctx, cancel := context.WithTimeout(context.Background(), 4*time.Second)
+		_, err = a.SqsSvc.SendMessageWithContext(ctx, &sqs.SendMessageInput{
+			MessageBody: aws.String(string(body)),
+			QueueUrl:    aws.String(a.SqsQueueURL),
+		})
+		cancel()
+		if err == nil {
+			return
+		}
+		if attempt < 3 {
+			time.Sleep(time.Duration(attempt) * 500 * time.Millisecond)
+		}
 	}
+	log.Printf("EVENTO_PERDIDO doacao=%d: %v", d.ID, err)
 }

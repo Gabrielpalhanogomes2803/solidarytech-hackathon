@@ -77,11 +77,24 @@ def create_ngo():
 
 @app.route('/ngos', methods=['GET'])
 def get_ngos():
+    try:
+        limit = int(request.args.get('limit', 100))
+        before = int(request.args.get('before_id', 2**31 - 1))
+        if not (1 <= limit <= 500 and 1 <= before < 2**31):
+            raise ValueError
+    except ValueError:
+        return jsonify({"error": "limit deve estar entre 1 e 500 e before_id deve ser positivo"}), 400
     conn = pool.getconn()
     try:
         with conn.cursor(cursor_factory=RealDictCursor) as cur:
-            cur.execute("SELECT * FROM ngos ORDER BY id DESC")
-            return jsonify(cur.fetchall()), 200
+            # Busca um registro a mais para saber se existe próxima página.
+            cur.execute("SELECT * FROM ngos WHERE id < %s ORDER BY id DESC LIMIT %s", (before, limit + 1))
+            rows = cur.fetchall()
+            conn.rollback()
+            response = jsonify(rows[:limit])
+            if len(rows) > limit:
+                response.headers['Link'] = f'</ngos?limit={limit}&before_id={rows[limit - 1]["id"]}>; rel="next"'
+            return response, 200
     except Exception as e:
         log.error(f"Erro ao buscar ONGs: {e}")
         return jsonify({"error": "Erro interno"}), 500

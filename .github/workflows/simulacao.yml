@@ -1,0 +1,65 @@
+name: Simulação
+# Exercita o que a AWS Academy não permite. Nada é criado na AWS. Ver simulacao/README.md.
+on:
+  workflow_dispatch:
+  pull_request:
+    paths: ['simulacao/**', 'terraform/platform/**', 'terraform/addons/**', 'gitops/apps/**', 'gitops/cluster/**', '*-service/**', '.github/workflows/simulacao.yml']
+permissions:
+  contents: read
+jobs:
+  oidc:
+    if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: hashicorp/setup-terraform@v3
+        with: {terraform_version: 1.12.2, terraform_wrapper: false}
+      - name: Aplicar terraform/platform no Moto
+        env: {MOTO_IAM_LOAD_MANAGED_POLICIES: 'true', AWS_ENDPOINT_URL: 'http://127.0.0.1:5000'}
+        run: |
+          python3 -m venv "$RUNNER_TEMP/v" && "$RUNNER_TEMP/v/bin/pip" -q install 'moto[server]==5.2.7' 'pyjwt[crypto]==2.10.1'
+          nohup "$RUNNER_TEMP/v/bin/moto_server" -H 0.0.0.0 -p 5000 > "$RUNNER_TEMP/moto.log" 2>&1 &
+          timeout 60 bash -c 'until curl -s -o /dev/null http://127.0.0.1:5000/moto-api/; do sleep 1; done'
+          bash simulacao/plataforma.sh "$RUNNER_TEMP/sim"
+      - name: Conferir token OIDC real
+        env: {AWS_ENDPOINT_URL: 'http://127.0.0.1:5000', AWS_ACCESS_KEY_ID: testing, AWS_SECRET_ACCESS_KEY: testing}
+        run: |
+          { echo '```'; "$RUNNER_TEMP/v/bin/python" simulacao/oidc.py; echo '```'; } | tee -a "$GITHUB_STEP_SUMMARY"
+  cluster:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: hashicorp/setup-terraform@v3
+        with: {terraform_version: 1.12.2, terraform_wrapper: false}
+      - name: Aplicar terraform/platform no Moto
+        env: {MOTO_IAM_LOAD_MANAGED_POLICIES: 'true', AWS_ENDPOINT_URL: 'http://127.0.0.1:5000'}
+        run: |
+          python3 -m venv "$RUNNER_TEMP/v" && "$RUNNER_TEMP/v/bin/pip" -q install 'moto[server]==5.2.7' 'pyjwt[crypto]==2.10.1'
+          nohup "$RUNNER_TEMP/v/bin/moto_server" -H 0.0.0.0 -p 5000 > "$RUNNER_TEMP/moto.log" 2>&1 &
+          timeout 60 bash -c 'until curl -s -o /dev/null http://127.0.0.1:5000/moto-api/; do sleep 1; done'
+          bash simulacao/plataforma.sh "$RUNNER_TEMP/sim"
+      - uses: azure/setup-helm@v4
+        with: {version: v3.18.6}
+      - name: Construir imagens
+        run: |
+          for s in ngo donation volunteer; do
+            docker build -q -t "solidarytech-fiap5-${s}:lab" "$s-service" &
+            pids="${pids:-} $!"
+          done
+          for p in $pids; do wait "$p"; done
+      - name: Release, rollback, Pod Identity e HPA
+        run: bash simulacao/cluster.sh "$RUNNER_TEMP/sim"
+      - name: Publicar resumo
+        if: always()
+        run: |
+          for f in "$RUNNER_TEMP"/sim/evidencias/*.txt; do
+            { echo "## $(basename "$f" .txt)"; echo '```'; cat "$f"; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+          done
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: {name: simulacao, path: '${{ runner.temp }}/sim/evidencias'}
