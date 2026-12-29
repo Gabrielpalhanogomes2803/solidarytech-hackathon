@@ -14,10 +14,12 @@ O [PR #3](https://github.com/Gabrielpalhanogomes2803/solidarytech-hackathon/pull
 | 4 | A API do EKS da plataforma era só privada e não há executor na VPC | Sem acesso, a camada `addons` e o teste de Pod Identity não rodam | Variável opcional `admin_ip` libera um IPv4 /32 na janela. O padrão continua privado |
 | 5 | `GET /volunteers/{ngo_id}` lia só a primeira página do Scan | Com 3 MB na tabela simulada, devolveu 19 de 60 voluntários | Corrigido. Devolve 60 de 60 |
 | 6 | O serviço de doações não limitava conexões com o banco | Sob carga, poderia esgotar as conexões do RDS micro | Limite de 10 por réplica, 40 no teto do HPA |
-| 7 | O evento da doação é enviado em segundo plano, sem nova tentativa nem encerramento gracioso | Uma doação aprovada pode ficar sem evento se o SQS falhar ou o pod parar | **Aberto.** Decidir com Heloísa: tentativa e espera no desligamento, ou tabela de saída |
+| 7 | O evento da doação é enviado em segundo plano, sem nova tentativa nem encerramento gracioso | Uma doação aprovada pode ficar sem evento se o SQS falhar ou o pod parar | Reduzido: três tentativas, espera no desligamento e log `EVENTO_PERDIDO` com o id. Ainda há perda se o SQS ficar fora por mais tempo ou o pod morrer à força. Garantia total exige tabela de saída: decidir com Heloísa |
 | 8 | `amount` não é validado e um `donor_name` com mais de 100 caracteres gera erro 500 | Aceita valor negativo. Erro do cliente consome o orçamento de erro do Gustavo | Corrigido. Entrada inválida recebe 400 |
 | 9 | O PR de release criado pelo `GITHUB_TOKEN` não dispara a CI | A versão chega ao merge sem verificação própria | **Aberto.** Rodar a CI manualmente na branch de release |
 | 10 | A `main` só tem proteção contra exclusão e force push | O Argo CD observa a `main`, então um push direto vira deploy | **Aberto.** Gabriel precisa exigir PR, revisão e o check `validate` |
+| 11 | O pod parava de aceitar conexões antes de sair do balanceador | Risco de erro a cada deploy | Corrigido com pausa de 5 s e encerramento gracioso. Zero falhas nas trocas de versão da simulação |
+| 12 | Se a imagem de uma release não existe, o Job de schema prende a sincronização por até 300 s | Os serviços seguem na versão anterior, mas a correção espera | Contornado: `argocd app terminate-op solidarytech` depois do revert |
 
 ## Antes de tudo: confirmar a limpeza de 19/12
 
@@ -36,7 +38,7 @@ Serve para confirmar as tags nos nós, medir o consumo no EKS e gravar evidênci
 Regras do Learner Lab que afetam o plano: orçamento de US$ 50, com perda do ambiente se for ultrapassado; sessão de quatro horas; no fim da sessão só as instâncias EC2 param, e RDS, balanceador e NAT continuam cobrando. O gasto exibido no painel pode atrasar de 8 a 12 horas.
 
 1. Rodar pela VPS usada em 19/12. Os scripts exigem Linux, e o estado do Terraform precisa sobreviver à sessão. O CloudShell não serve para isso: ele encerra por inatividade e pode perder o estado.
-2. Construir as imagens com o código desta branch e publicar com uma tag nova. Atualizar `tag` em `gitops/academy/values.yaml` e em `scripts/lab-images.sh`, que ainda usam `55d70e0`.
+2. Construir as imagens com o código da `main` e rodar `scripts/lab-images.sh`, que publica com a `tag` de `gitops/academy/values.yaml`. Trocar a tag a cada mudança nos serviços.
 3. Conferir 27 criações no plano e seguir o [roteiro do ensaio](ensaio-academy.md).
 4. Com o cluster no ar, guardar as tags das instâncias e o consumo sob carga:
 
@@ -48,6 +50,8 @@ kubectl -n solidarytech top pods
 5. Reservar a última hora para o `destroy` e terminar com `bash finops/varredura.sh`.
 
 ## Janela de integração em conta compatível
+
+Sem essa conta, OIDC, Pod Identity e o fluxo da plataforma principal ficam demonstrados pela [simulação](../simulacao/README.md), identificada como tal no relatório e no vídeo.
 
 A Academy não serve para esta parte: no ensaio, ela não forneceu a função de Pod Identity e negou o uso da LabRole. Requisitos: conta com permissão para IAM, orçamento aprovado e cerca de quatro horas. A plataforma custa por volta de US$ 0,30 por hora.
 

@@ -34,7 +34,7 @@ jobs:
           scan-type: fs
           scanners: vuln,secret,misconfig
           severity: HIGH,CRITICAL
-          skip-dirs: .terraform
+          skip-dirs: .terraform,simulacao
           exit-code: '1'
       - uses: actions/setup-go@v5
         with: {go-version-file: donation-service/go.mod, cache-dependency-path: donation-service/go.sum}

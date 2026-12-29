@@ -1,0 +1,75 @@
+# Peças que na AWS seriam RDS e EKS Pod Identity. Só para o cluster temporário da simulação.
+apiVersion: v1
+kind: Namespace
+metadata: {name: simulacao}
+---
+apiVersion: v1
+kind: ServiceAccount
+metadata: {name: pod-identity, namespace: simulacao}
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRoleBinding
+metadata: {name: simulacao-pod-identity}
+roleRef: {apiGroup: rbac.authorization.k8s.io, kind: ClusterRole, name: "system:auth-delegator"}
+subjects: [{kind: ServiceAccount, name: pod-identity, namespace: simulacao}]
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata: {name: pod-identity, namespace: simulacao}
+spec:
+  selector: {matchLabels: {app: pod-identity}}
+  template:
+    metadata: {labels: {app: pod-identity}}
+    spec:
+      serviceAccountName: pod-identity
+      hostNetwork: true
+      dnsPolicy: ClusterFirstWithHostNet
+      containers:
+        - name: pod-identity
+          image: sim/solidarytech/ngo:v1
+          command: [python, /sim/pod_identity.py]
+          securityContext: {runAsUser: 0}
+          env:
+            - {name: MOTO, value: "http://HOST:5000"}
+            - {name: ASSOCIACOES, value: /sim/associacoes.json}
+          readinessProbe: {tcpSocket: {port: 5000}, periodSeconds: 2}
+          volumeMounts:
+            - {name: sim, mountPath: /sim}
+            - {name: tls, mountPath: /tls}
+      volumes:
+        - {name: sim, configMap: {name: pod-identity}}
+        - {name: tls, secret: {secretName: tls}}
+---
+apiVersion: v1
+kind: Service
+metadata: {name: pod-identity, namespace: simulacao}
+spec:
+  selector: {app: pod-identity}
+  ports: [{port: 443, targetPort: 8443}]
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata: {name: postgres, namespace: simulacao}
+spec:
+  selector: {matchLabels: {app: postgres}}
+  template:
+    metadata: {labels: {app: postgres}}
+    spec:
+      containers:
+        - name: postgres
+          image: postgres:17-alpine
+          command: [sh, -c]
+          args:
+            - cp /tls/tls.* /var/lib/postgresql/ && chown postgres /var/lib/postgresql/tls.* && chmod 600 /var/lib/postgresql/tls.key &&
+              exec docker-entrypoint.sh postgres -c ssl=on -c ssl_cert_file=/var/lib/postgresql/tls.crt -c ssl_key_file=/var/lib/postgresql/tls.key
+          envFrom: [{secretRef: {name: rds}}]
+          readinessProbe: {exec: {command: [pg_isready, -h, 127.0.0.1]}, periodSeconds: 2}
+          volumeMounts: [{name: tls, mountPath: /tls}]
+      volumes: [{name: tls, secret: {secretName: tls}}]
+---
+apiVersion: v1
+kind: Service
+metadata: {name: postgres, namespace: simulacao}
+spec:
+  selector: {app: postgres}
+  ports: [{port: 5432}]

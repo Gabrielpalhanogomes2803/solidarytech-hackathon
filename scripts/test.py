@@ -1,4 +1,5 @@
 import json, time, uuid, os, boto3
+from urllib.error import HTTPError
 from urllib.request import urlopen, Request
 def api(path, data=None):
     req=Request("http://"+path, json.dumps(data).encode() if data else None,
@@ -34,6 +35,30 @@ with urlopen("http://donation:8082"+link[1:link.index(">")],timeout=5) as r:
 with urlopen(f"http://donation:8082/donations?before_id={min(x['id'] for x in api('donation:8082/donations?limit=500'))}",timeout=5) as r:
     assert json.load(r)==[] and r.headers["Link"] is None
 print("OK paginação de doações")
+def pages(url):
+    seen=[]
+    while url:
+        with urlopen("http://"+url,timeout=5) as r:
+            part=json.load(r)
+            assert len(part)<=2
+            seen+=part
+            link=r.headers["Link"]
+            url=url.split("/")[0]+link[1:link.index(">")] if link else None
+    return seen
+for i in range(3):
+    api("ngo:8081/ngos",dict(name="Teste",city="SP",cause="Educação",email=f"{i}-{email}"))
+    api("volunteer:8083/volunteers",dict(name="Lab",email=f"{i}-{email}",ngo_id=key))
+found=[n["id"] for n in pages("ngo:8081/ngos?limit=2")]
+assert found==sorted(set(found),reverse=True) and key in found
+found=[x["volunteer_id"] for x in pages(f"volunteer:8083/volunteers/{key}?limit=2")]
+assert len(found)==len(set(found))==4 and v["volunteer_id"] in found, found
+for bad in ("ngo:8081/ngos?limit=0","ngo:8081/ngos?limit=x","volunteer:8083/volunteers/1?limit=501","volunteer:8083/volunteers/1?limit=x"):
+    try:
+        urlopen("http://"+bad,timeout=5)
+        raise AssertionError(bad)
+    except HTTPError as e:
+        assert e.code==400,(bad,e.code)
+print("OK paginação de ONGs e voluntários")
 q=boto3.client("sqs",region_name="us-east-1",endpoint_url="http://moto:5000")
 for _ in range(5):
     msgs=q.receive_message(QueueUrl=os.environ["AWS_SQS_URL"],WaitTimeSeconds=2,MaxNumberOfMessages=10)

@@ -65,6 +65,9 @@ spec:
           resources:
             requests: {cpu: {{ $r.requests.cpu }}, memory: {{ $r.requests.memory }}}
             limits: {cpu: {{ $r.limits.cpu }}, memory: {{ $r.limits.memory }}}
+          # Mantém o pod atendendo até ele sair do balanceador.
+          lifecycle:
+            preStop: {sleep: {seconds: 5}}
           readinessProbe:
             httpGet: {path: /ready, port: {{ $port }}}
             periodSeconds: 5
