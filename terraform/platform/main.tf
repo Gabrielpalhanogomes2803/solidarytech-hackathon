@@ -1,4 +1,13 @@
 variable "cluster_version" { type = string }
+variable "admin_ip" {
+  description = "IPv4 do executor durante a janela de integração. Nulo mantém a API do EKS somente privada."
+  type        = string
+  default     = null
+  validation {
+    condition     = var.admin_ip == null || can(cidrnetmask("${var.admin_ip}/32"))
+    error_message = "Informe um IPv4 sem máscara."
+  }
+}
 variable "zones" {
   type = list(string)
   validation {
@@ -70,7 +79,8 @@ resource "aws_eks_cluster" "main" {
   vpc_config {
     subnet_ids              = [for i in ["2", "3"] : aws_subnet.net[i].id]
     endpoint_private_access = true
-    endpoint_public_access  = false
+    endpoint_public_access  = var.admin_ip != null
+    public_access_cidrs     = var.admin_ip == null ? null : ["${var.admin_ip}/32"]
   }
   depends_on = [aws_iam_role_policy_attachment.eks, aws_route_table_association.rt]
 }

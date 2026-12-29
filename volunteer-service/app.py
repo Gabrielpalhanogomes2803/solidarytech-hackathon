@@ -71,10 +71,15 @@ def get_volunteers_by_ngo(ngo_id):
     try:
         # Nota para avaliação dos alunos: Operação Scan simplificada para fins de desenvolvimento.
         # Em cenários complexos de produção, índices globais secundários (GSI) seriam exigidos.
-        response = table.scan(
-            FilterExpression=boto3.dynamodb.conditions.Attr('ngo_id').eq(ngo_id)
-        )
-        return jsonify(response.get('Items', [])), 200
+        query = {'FilterExpression': boto3.dynamodb.conditions.Attr('ngo_id').eq(ngo_id)}
+        items = []
+        while True:
+            # Cada página do Scan lê até 1 MB, antes do filtro.
+            response = table.scan(**query)
+            items.extend(response.get('Items', []))
+            if 'LastEvaluatedKey' not in response:
+                return jsonify(items), 200
+            query['ExclusiveStartKey'] = response['LastEvaluatedKey']
     except Exception as e:
         log.error(f"Erro ao buscar dados no DynamoDB: {e}")
         return jsonify({"error": "Erro interno"}), 500

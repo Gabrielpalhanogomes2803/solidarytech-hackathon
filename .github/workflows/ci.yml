@@ -36,6 +36,10 @@ jobs:
           severity: HIGH,CRITICAL
           skip-dirs: .terraform
           exit-code: '1'
+      - uses: actions/setup-go@v5
+        with: {go-version-file: donation-service/go.mod, cache-dependency-path: donation-service/go.sum}
+      - run: go test ./...
+        working-directory: donation-service
       - name: Build e integração
         run: |
           echo "DB_PASS=$(openssl rand -hex 24)" > .env

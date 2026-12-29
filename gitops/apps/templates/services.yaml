@@ -1,4 +1,5 @@
 {{- range $name, $port := dict "ngo" 8081 "donation" 8082 "volunteer" 8083 }}
+{{- $r := index $.Values.resources $name }}
 ---
 apiVersion: v1
 kind: ServiceAccount
@@ -58,8 +59,8 @@ spec:
             - secretRef: {name: {{ $name }}-db}
           {{- end }}
           resources:
-            requests: {cpu: 100m, memory: 128Mi}
-            limits: {cpu: 500m, memory: 384Mi}
+            requests: {cpu: {{ $r.requests.cpu }}, memory: {{ $r.requests.memory }}}
+            limits: {cpu: {{ $r.limits.cpu }}, memory: {{ $r.limits.memory }}}
           readinessProbe:
             httpGet: {path: /ready, port: {{ $port }}}
             periodSeconds: 5

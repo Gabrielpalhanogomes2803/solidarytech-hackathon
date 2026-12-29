@@ -7,3 +7,14 @@ master: pending-master
 ngo: pending-ngo
 donation: pending-donation
 allowedCIDR: 192.0.2.1/32
+# Alterar só com medição: ver finops/README.md.
+resources:
+  ngo:
+    requests: {cpu: 100m, memory: 128Mi}
+    limits: {cpu: 500m, memory: 384Mi}
+  donation:
+    requests: {cpu: 100m, memory: 128Mi}
+    limits: {cpu: 500m, memory: 384Mi}
+  volunteer:
+    requests: {cpu: 100m, memory: 128Mi}
+    limits: {cpu: 500m, memory: 384Mi}

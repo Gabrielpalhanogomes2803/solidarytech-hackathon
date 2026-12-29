@@ -1,0 +1,14 @@
+# Aplica aos contêineres os limites dos pods. Valores vêm de finops/medir.sh, lidos do Helm.
+services:
+  db: {cpus: 1.0, mem_limit: 512m}
+  moto: {cpus: 1.0, mem_limit: 512m}
+  ngo: {image: "${IMG:-solidarytech-fiap5}-ngo:lab", cpus: "${NGO_CPU}", mem_limit: "${NGO_MEM}"}
+  donation: {image: "${IMG:-solidarytech-fiap5}-donation:lab", cpus: "${DONATION_CPU}", mem_limit: "${DONATION_MEM}"}
+  volunteer: {image: "${IMG:-solidarytech-fiap5}-volunteer:lab", cpus: "${VOLUNTEER_CPU}", mem_limit: "${VOLUNTEER_MEM}"}
+  k6:
+    image: grafana/k6:1.4.0
+    profiles: [carga]
+    cpus: 1.0
+    mem_limit: 512m
+    user: "0"
+    volumes: ["./finops:/finops"]
