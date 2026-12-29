@@ -56,15 +56,34 @@ Para agrupar custos por tag, ativar as três como *cost allocation tags* no Bill
 
 O `bootstrap` cria um AWS Budget quando recebe `budget_email`, com alerta em 50% do gasto real e em 100% do previsto.
 
-## Rightsizing: medição pendente
+## Rightsizing
 
-**Ainda não há medição, e por isso `requests` e `limits` continuam em 100m/128Mi e 500m/384Mi.** Agora eles são definidos por serviço em `gitops/*/values.yaml`.
+Medição de 29/12/2026 no GitHub Actions, com uma réplica por serviço e os mesmos limites dos pods. As duas versões rodaram em sequência no mesmo runner: [execução](https://github.com/Gabrielpalhanogomes2803/solidarytech-hackathon/actions/runs/52613379773). A carga é dividida em 60% doações, 20% ONGs e 20% voluntários.
 
-O workflow **Carga** sobe os serviços com os mesmos limites dos pods e aplica 20, 60 e 120 requisições por segundo. Quando um PR muda os recursos do chart, ele mede a versão da base e a proposta no mesmo runner. O resultado sai no resumo do job. Localmente: `bash finops/medir.sh nome`, em máquina ociosa.
+| Serviço | Memória máxima | CPU média a 60 rps | CPU média a 120 rps | requests antes → depois | limite de memória |
+|---|---|---|---|---|---|
+| ngo | 35 MiB | 15m a 17m | 26m a 29m | 100m/128Mi → 50m/64Mi | 384Mi → 128Mi |
+| donation | 25 MiB | 44m a 53m | 141m a 149m | 100m/128Mi → 100m/32Mi | 384Mi → 128Mi |
+| volunteer | 57 MiB | 36m a 41m | sem medida válida | 100m/128Mi → 50m/96Mi | 384Mi → 192Mi |
 
-1. Abrir o PR e guardar a primeira medição.
-2. Definir `requests.cpu` perto da média na carga esperada, `requests.memory` acima do máximo observado e `limits.memory` com folga.
-3. Alterar `values.yaml` em novo commit e comparar p95, falhas e reinícios.
-4. Confirmar no EKS com `kubectl top pods` durante a janela.
+| p95 | 60 rps antes | 60 rps depois | 120 rps antes | 120 rps depois |
+|---|---|---|---|---|
+| ngo | 2,9 ms | 2,9 ms | 3,0 ms | 2,8 ms |
+| donation | 1,5 ms | 1,5 ms | 1,6 ms | 1,5 ms |
+| volunteer | 17,7 ms | 17,7 ms | inválido | inválido |
 
-Limites do método: SQS e DynamoDB são simulados pelo Moto, que pode ser o gargalo de voluntários. Há uma réplica por serviço. O processador do runner não é um t3.medium. As listagens ficam fora da carga porque devolvem a tabela inteira, o que também precisa de paginação.
+Não houve falha HTTP, reinício nem falta de memória. A 120 rps o Moto atingiu 1 CPU e virou o gargalo de voluntários, com p95 acima de 4 s antes e depois. Esse valor mede o simulador, não o serviço.
+
+**Efeito no cluster:** com duas réplicas por serviço, a reserva cai de 600m e 768Mi para 400m e 384Mi. No teto do HPA, de 1200m e 1536Mi para 800m e 768Mi. **A fatura não muda enquanto forem dois nós t3.medium**: o ganho é espaço para as ferramentas de observabilidade.
+
+**Efeito no HPA:** o alvo de 70% é calculado sobre `requests.cpu`. ONGs e voluntários passam a escalar com 35m por réplica, antes 70m. Doações mantém 100m por ser o caminho crítico.
+
+### O que falta confirmar no EKS
+
+- Consumo com `kubectl top pods` e disparo real do HPA. O Compose aplica os limites, mas não usa `requests`.
+- Voluntários acima de 12 requisições por segundo, com o DynamoDB real.
+- As listagens ficaram fora da carga. `GET /donations` devolve a tabela inteira e, com muitos registros, pode ultrapassar os 128Mi. Paginar antes de carregar dados em volume.
+
+### Como repetir
+
+O workflow **Carga** roda em PRs que mudam `finops/` ou o chart da Academy e compara a base com a proposta. Localmente, em máquina ociosa e com as imagens construídas: `bash finops/medir.sh nome`. Alterar os valores em `gitops/*/values.yaml`.
