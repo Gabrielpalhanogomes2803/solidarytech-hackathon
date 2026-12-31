@@ -1,0 +1,21 @@
+networks:
+  observability: {}
+services:
+  lgtm:
+    image: grafana/otel-lgtm
+    networks: [default, observability]
+    ports:
+      - "127.0.0.1:3000:3000"
+      - "127.0.0.1:4318:4318"
+  donation:
+    environment:
+      OTEL_SERVICE_NAME: donation-service
+      OTEL_EXPORTER_OTLP_ENDPOINT: http://lgtm:4317
+  ngo:
+    environment:
+      OTEL_SERVICE_NAME: ngo-service
+      OTEL_EXPORTER_OTLP_ENDPOINT: http://lgtm:4317
+  volunteer:
+    environment:
+      OTEL_SERVICE_NAME: volunteer-service
+      OTEL_EXPORTER_OTLP_ENDPOINT: http://lgtm:4317
