@@ -6,8 +6,9 @@ import logging
 import boto3
 from flask import Flask, request, jsonify
 from dotenv import load_dotenv
+from json_logs import setup_logging
 
-logging.basicConfig(level=logging.INFO, format='%(asctime)s - %(levelname)s - %(message)s')
+setup_logging()
 log = logging.getLogger(__name__)
 
 load_dotenv()
